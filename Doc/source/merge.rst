@@ -13,9 +13,12 @@ options. ``-h`` is also supported. Help is written to standard output without
 opening any font or input-list files.
 
 If the merged BMP mapping exceeds the 16-bit limits of a ``cmap`` format 4
-subtable, the merger uses format 12 instead. All nominal mappings and separate
-Unicode variation mappings are retained. Such fonts require a reader that
-supports format 12. BMP maps that fit in format 4 keep their representation.
+subtable, the merger keeps the complete mapping in format 12. If the first
+input font has a Windows format 4 subtable, the merger retains a compatible
+format 4 subtable so that Windows can load the result. It keeps mappings from
+that input subtable that agree with the merged mapping and fit in format 4.
+A reader needs format 12 to use the full character coverage. Unicode variation
+mappings are retained, and BMP maps that fit in format 4 keep their representation.
 
 .. autoclass:: fontTools.merge.Merger
    :members:

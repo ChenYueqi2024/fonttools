@@ -213,8 +213,16 @@ def computeMegaCmap(merger, cmapTables):
     merger.uvsDict = computeMegaUvs(merger, chosenUvsTables)
 
 
-def cmapPostMerge(font):
-    """Check the generated BMP subtable against the final glyph order."""
+def _fitsFormat4(subtable, font):
+    try:
+        subtable.compile(font)
+    except (struct.error, OverflowError):
+        return False
+    return True
+
+
+def cmapPostMerge(font, firstCmap):
+    """Keep an encodable Windows BMP subtable alongside the full mapping."""
     from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 
     if "cmap" not in font:
@@ -223,18 +231,31 @@ def cmapPostMerge(font):
     for index, subtable in enumerate(cmap.tables):
         if subtable.format != 4:
             continue
-        try:
-            subtable.compile(font)
-        except (struct.error, OverflowError):
-            # Format 4's length and array offsets are limited to 16 bits.
-            if cmap.getcmap(3, 10) is None:
-                full = CmapSubtable.newSubtable(12)
-                full.platformID, full.platEncID, full.language = 3, 10, 0
-                full.cmap = subtable.cmap
-                cmap.tables[index] = full
-            else:
-                del cmap.tables[index]
-            cmap.numSubTables = len(cmap.tables)
+        if _fitsFormat4(subtable, font):
+            break
+
+        # Format 12 retains all mappings when the merged BMP table overflows.
+        if cmap.getcmap(3, 10) is None:
+            full = CmapSubtable.newSubtable(12)
+            full.platformID, full.platEncID, full.language = 3, 10, 0
+            full.cmap = subtable.cmap
+            cmap.tables.append(full)
+
+        # Windows font loading can require a format 4 table even with format 12.
+        # Keep the first input's BMP entries that agree with the merged mapping.
+        firstBmp = firstCmap.getcmap(3, 1)
+        if firstBmp is None or firstBmp.format != 4:
+            del cmap.tables[index]
+        else:
+            subtable.cmap = {
+                codepoint: glyph
+                for codepoint, glyph in firstBmp.cmap.items()
+                if subtable.cmap.get(codepoint) == glyph
+            }
+            if not _fitsFormat4(subtable, font):
+                # A sentinel-only format 4 still lets Windows load the font.
+                subtable.cmap = {}
+        cmap.numSubTables = len(cmap.tables)
         break
 
 

@@ -193,6 +193,7 @@ class Merger(object):
         del self.fonts
 
         self._postMerge(mega)
+        cmapPostMerge(mega, cmaps[0])
         if self.beyond64k:
             upper_tables(mega)
 
@@ -231,7 +232,6 @@ class Merger(object):
 
     def _postMerge(self, font):
         layoutPostMerge(font)
-        cmapPostMerge(font)
         self._dropPostGlyphNamesIfNeeded(font)
 
         if "OS/2" in font:

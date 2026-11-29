@@ -475,10 +475,15 @@ def test_merge_extended_uvs(first_format, second_format, high_glyph_ids):
 
 
 @pytest.mark.parametrize(
-    "non_bmp, extra_range",
-    [(False, False), (True, False), (False, True)],
+    "non_bmp, extra_range, empty_primary_bmp",
+    [
+        (False, False, False),
+        (True, False, False),
+        (False, True, False),
+        (False, False, True),
+    ],
 )
-def test_merge_cmap_exceeding_format4_capacity(non_bmp, extra_range):
+def test_merge_cmap_exceeding_format4_capacity(non_bmp, extra_range, empty_primary_bmp):
     fontfiles = []
     expected_cmap = {}
     expected_uvs = []
@@ -494,10 +499,15 @@ def test_merge_cmap_exceeding_format4_capacity(non_bmp, extra_range):
                 cmap.update(
                     {0x800 + 40000 + 100 + i: glyphs[i % 2] for i in range(1000)}
                 )
+        if empty_primary_bmp and first_gid == 0x20:
+            cmap[0x10001] = glyphs[0]
         fb = FontBuilder(font=font)
         fb.setupCharacterMap(
             cmap, uvs=[(start, 0xFE0F, None), (start + 1, 0xFE0F, glyphs[0])]
         )
+        if empty_primary_bmp and first_gid == 0x20:
+            # Some Windows fonts carry their entire mapping in format 12.
+            font["cmap"].getcmap(3, 1).cmap = {}
         fb.setupOS2()
         fb.setupPost()
         fontfiles.append(_compile(font))
@@ -506,6 +516,12 @@ def test_merge_cmap_exceeding_format4_capacity(non_bmp, extra_range):
 
     merged = _merge_and_recompile(fontfiles)
     assert merged.getBestCmap() == expected_cmap
+    assert merged["cmap"].getcmap(3, 10).cmap == expected_cmap
+    bmp = merged["cmap"].getcmap(3, 1)
+    assert bmp is not None
+    assert bmp.format == 4
+    first_font = ttLib.TTFont(fontfiles[0])
+    assert bmp.cmap == first_font["cmap"].getcmap(3, 1).cmap
     actual_uvs = merged["cmap"].getcmap(0, 5).uvsDict
     assert {selector: dict(mappings) for selector, mappings in actual_uvs.items()} == {
         0xFE0F: dict(expected_uvs)
